@@ -1,29 +1,74 @@
-import os,json,smtplib,ssl,sys
-from pathlib import Path
-from datetime import datetime,timedelta
-from zoneinfo import ZoneInfo
-from email.message import EmailMessage
-from concurrent.futures import ThreadPoolExecutor
-import pandas as pd
-from app import SITES,COLS,crawl,dedup,excel,render_html
-ROOT=Path(__file__).parent
-OUT=ROOT/'public'; OUT.mkdir(exist_ok=True)
-STATE=ROOT/'state.json'
-now=datetime.now(ZoneInfo('Asia/Seoul')); today=now.date()
-state=json.loads(STATE.read_text()) if STATE.exists() else {'sent':[]}
-if '--send' in sys.argv:
-    if state.get('sent_day')==str(today):sys.exit('Already sent today')
-    if not (OUT/'index.html').exists() or state.get('prepared_day')!=str(today):sys.exit('No fresh briefing prepared')
-    msg=EmailMessage(); msg['Subject']=f'Industry Insight | {today}'; msg['From']=os.environ['GMAIL_USER'];msg['To']=os.environ['NEWS_RECIPIENT']
-    msg.set_content('오늘의 뉴스 브리핑입니다. 첨부 HTML 또는 Excel을 확인하세요. 무료 규칙 기반 요약은 원문 검토가 필요합니다.')
-    msg.add_attachment((OUT/'index.html').read_bytes(),maintype='text',subtype='html',filename='newsletter.html')
-    msg.add_attachment((ROOT/'newsletter.xlsx').read_bytes(),maintype='application',subtype='vnd.openxmlformats-officedocument.spreadsheetml.sheet',filename='newsletter.xlsx')
-    with smtplib.SMTP_SSL('smtp.gmail.com',465,context=ssl.create_default_context(),timeout=40) as smtp:
-        smtp.login(os.environ['GMAIL_USER'],os.environ['GMAIL_APP_PASSWORD']);smtp.send_message(msg)
-    state['sent']=list(dict.fromkeys(state['sent']+state.get('pending',[])))[-20000:];state['sent_day']=str(today);STATE.write_text(json.dumps(state,ensure_ascii=False));sys.exit()
-with ThreadPoolExecutor(max_workers=6) as pool:
-    results=list(pool.map(lambda item:crawl(*item,today-timedelta(days=2),today,5),SITES.items()))
-rows=dedup([r for rs,ls in results for r in rs]);logs=[l for rs,ls in results for l in ls];print('\n'.join(logs))
-rows=sorted([r for r in rows if r[3] not in state['sent']],key=lambda r:r[2],reverse=True)
-(OUT/'index.html').write_text(render_html(rows),encoding='utf-8');(ROOT/'newsletter.xlsx').write_bytes(excel(pd.DataFrame(rows,columns=COLS),logs))
-state.update(prepared_day=str(today),pending=[r[3] for r in rows]);STATE.write_text(json.dumps(state,ensure_ascii=False))
+name: Daily News Crawler
+
+"on":
+  schedule:
+    - cron: "30 22 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: daily-briefing
+  cancel-in-progress: false
+
+jobs:
+  briefing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    environment: github-pages
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install packages
+        run: pip install -r requirements.txt
+
+      - name: Collect news
+        run: python daily.py
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload HTML
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+      - name: Deploy Pages
+        uses: actions/deploy-pages@v4
+
+      - name: Wait until 08:30 KST
+        if: github.event_name == 'schedule'
+        run: |
+          python - <<'PY'
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          import time
+          now = datetime.now(ZoneInfo("Asia/Seoul"))
+          target = now.replace(hour=8, minute=30, second=0, microsecond=0)
+          time.sleep(max(0, (target-now).total_seconds()))
+          PY
+
+      - name: Send email
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          NEWS_RECIPIENT: ${{ secrets.NEWS_RECIPIENT }}
+        run: python daily.py --send
+
+      - name: Save delivery state
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state.json
+          git diff --cached --quiet || git commit -m "Save delivery state"
+          git push
