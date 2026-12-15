@@ -1,80 +1,127 @@
-import os,json,smtplib,ssl,sys
+
+import os, json, smtplib, ssl, sys
 from pathlib import Path
-from datetime import datetime,timedelta
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from email.message import EmailMessage
 from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from urllib.parse import urlsplit
 import pandas as pd
-from app import SITES,COLS,crawl,dedup,excel
+from app import SITES, COLS, crawl, dedup, excel
 
-ROOT=Path(__file__).parent
-OUT=ROOT/'public'
+
+ROOT = Path(__file__).parent
+OUT = ROOT / 'public'
 OUT.mkdir(exist_ok=True)
-STATE=ROOT/'state.json'
+STATE = ROOT / 'state.json'
 
-now=datetime.now(ZoneInfo('Asia/Seoul'))
-today=now.date()
-target_date=today-timedelta(days=1)
+now = datetime.now(ZoneInfo('Asia/Seoul'))
+today = now.date()
+target_date = today - timedelta(days=1)
 
+
+# ==========================================
+# HTML 뉴스레터 생성
+# ==========================================
 
 def render_html(rows):
 
     def e(value):
-        return escape(str(value or ""),quote=True)
+        return escape(
+            str(value or ""),
+            quote=True
+        )
 
-    cards=[]
+    cards = []
 
     for r in rows:
 
-        source,title,date,url,summary=r[:5]
+        source, title, date, url, summary = r[:5]
 
-        safe_url=str(url)
+        safe_url = str(url)
 
-        if urlsplit(safe_url).scheme not in ("http","https"):
-            safe_url="#"
+        if urlsplit(safe_url).scheme not in (
+            "http", "https"
+        ):
+            safe_url = "#"
+
+        summary_html = ""
+
+        if (
+            summary
+            and str(summary).strip()
+            and '요약 검토 필요' not in str(summary)
+        ):
+
+            summary_html = f"""
+            <div class="summary">
+
+                <div class="summary-label">
+                    INDUSTRY SUMMARY
+                </div>
+
+                <p>{e(summary)}</p>
+
+            </div>
+            """
 
         cards.append(f"""
-        <article class="news-card" data-source="{e(source)}">
+        <article class="news-card"
+                 data-source="{e(source)}">
 
             <div class="meta">
-                <span class="source">{e(source)}</span>
+
+                <span class="source">
+                    {e(source)}
+                </span>
+
                 <span>{e(date)}</span>
+
             </div>
 
             <h2>{e(title)}</h2>
 
-            <div class="summary">
-                <div class="summary-label">
-                    INDUSTRY SUMMARY
-                </div>
-                <p>{e(summary)}</p>
-            </div>
+            {summary_html}
 
             <div class="card-footer">
+
                 <a href="{e(safe_url)}"
                    target="_blank"
                    rel="noopener noreferrer">
+
                     원문 보기 ↗
+
                 </a>
+
             </div>
 
         </article>
         """)
 
-    buttons='<button class="filter active" data-source="">전체</button>'
+    buttons = (
+        '<button class="filter active" '
+        'data-source="">전체</button>'
+    )
 
     for name in SITES:
-        buttons+=f'<button class="filter" data-source="{e(name)}">{e(name)}</button>'
 
-    html="""
+        buttons += (
+            f'<button class="filter" '
+            f'data-source="{e(name)}">'
+            f'{e(name)}</button>'
+        )
+
+    html = """
 <!DOCTYPE html>
 <html lang="ko">
+
 <head>
 
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<meta name="viewport"
+      content="width=device-width, initial-scale=1">
 
 <title>Industry Insight</title>
 
@@ -205,7 +252,7 @@ body {
 .result-count {
     font-size:13px;
     color:#6b8074;
-    margin:20px 0 12px;
+    margin:20px 0 16px;
 }
 
 .news-card {
@@ -290,18 +337,16 @@ body {
     font-size:12px;
 }
 
-.notice {
-    font-size:12px;
-    color:#85948b;
-    margin:10px 0 20px;
-}
-
 .empty {
     padding:40px;
     text-align:center;
     background:white;
     border-radius:12px;
     color:#718078;
+}
+
+.empty[hidden] {
+    display:none;
 }
 
 @media(max-width:600px) {
@@ -346,9 +391,11 @@ body {
     .summary {
         padding:14px;
     }
+
 }
 
 </style>
+
 </head>
 
 <body>
@@ -380,18 +427,39 @@ body {
 <section class="stats">
 
     <div class="stat">
-        <div class="stat-label">수집 기사</div>
-        <div class="stat-value">__COUNT__건</div>
+
+        <div class="stat-label">
+            수집 기사
+        </div>
+
+        <div class="stat-value">
+            __COUNT__건
+        </div>
+
     </div>
 
     <div class="stat">
-        <div class="stat-label">수집 대상</div>
-        <div class="stat-value">__SOURCES__개사</div>
+
+        <div class="stat-label">
+            수집 대상
+        </div>
+
+        <div class="stat-value">
+            __SOURCES__개사
+        </div>
+
     </div>
 
     <div class="stat">
-        <div class="stat-label">발송 목표</div>
-        <div class="stat-value">08:30</div>
+
+        <div class="stat-label">
+            발송 목표
+        </div>
+
+        <div class="stat-value">
+            08:30
+        </div>
+
     </div>
 
 </section>
@@ -402,23 +470,27 @@ body {
        placeholder="기사 제목 및 키워드 검색">
 
 <div class="filters">
+
     __FILTERS__
+
 </div>
 
 <div class="result-count" id="resultCount">
-    검색 결과 __COUNT__건
-</div>
 
-<div class="notice">
-    전일 작성 기사 기준 · 무료 규칙 기반 요약 · 원문 확인 필요 · 수집 누락 가능
+    검색 결과 __COUNT__건
+
 </div>
 
 <section id="articles">
+
     __CARDS__
+
 </section>
 
 <div class="empty" id="empty" hidden>
+
     표시할 기사가 없습니다.
+
 </div>
 
 <footer class="footer">
@@ -465,7 +537,8 @@ function applyFilters() {
     document.getElementById("resultCount").textContent =
         "검색 결과 " + count + "건";
 
-    document.getElementById("empty").hidden = count !== 0;
+    document.getElementById("empty").hidden =
+        count !== 0;
 
 }
 
@@ -473,7 +546,9 @@ filters.forEach(button => {
 
     button.addEventListener("click", () => {
 
-        filters.forEach(b => b.classList.remove("active"));
+        filters.forEach(
+            b => b.classList.remove("active")
+        );
 
         button.classList.add("active");
 
@@ -485,13 +560,14 @@ filters.forEach(button => {
 
 });
 
-search.addEventListener("input",applyFilters);
+search.addEventListener("input", applyFilters);
 
 applyFilters();
 
 </script>
 
 </body>
+
 </html>
 """
 
@@ -502,12 +578,26 @@ applyFilters();
         )
         .replace(
             "__UPDATED__",
-            datetime.now(ZoneInfo('Asia/Seoul')).strftime("%Y.%m.%d %H:%M KST")
+            datetime.now(
+                ZoneInfo('Asia/Seoul')
+            ).strftime("%Y.%m.%d %H:%M KST")
         )
-        .replace("__COUNT__",str(len(rows)))
-        .replace("__SOURCES__",str(len(SITES)))
-        .replace("__FILTERS__",buttons)
-        .replace("__CARDS__","".join(cards))
+        .replace(
+            "__COUNT__",
+            str(len(rows))
+        )
+        .replace(
+            "__SOURCES__",
+            str(len(SITES))
+        )
+        .replace(
+            "__FILTERS__",
+            buttons
+        )
+        .replace(
+            "__CARDS__",
+            "".join(cards)
+        )
     )
 
 
@@ -515,7 +605,13 @@ applyFilters();
 # 발송 이력 불러오기
 # ==========================================
 
-state=json.loads(STATE.read_text()) if STATE.exists() else {'sent':[]}
+state = (
+    json.loads(
+        STATE.read_text(encoding='utf-8')
+    )
+    if STATE.exists()
+    else {'sent': []}
+)
 
 
 # ==========================================
@@ -524,45 +620,51 @@ state=json.loads(STATE.read_text()) if STATE.exists() else {'sent':[]}
 
 if '--send' in sys.argv:
 
-    if state.get('sent_day')==str(today):
+    if state.get('sent_day') == str(today):
 
-        print('Already sent today - skipped')
+        print(
+            'Already sent today - skipped',
+            flush=True
+        )
 
         sys.exit(0)
 
     if (
-        not (OUT/'index.html').exists()
-        or not (ROOT/'newsletter.xlsx').exists()
-        or state.get('prepared_day')!=str(today)
-        or state.get('target_date')!=str(target_date)
+        not (OUT / 'index.html').exists()
+        or not (ROOT / 'newsletter.xlsx').exists()
+        or state.get('prepared_day') != str(today)
+        or state.get('target_date') != str(target_date)
     ):
 
         sys.exit('No fresh briefing prepared')
 
-    msg=EmailMessage()
+    msg = EmailMessage()
 
-    msg['Subject']=f'Industry Insight | {target_date}'
-    msg['From']=os.environ['GMAIL_USER']
-    msg['To']=os.environ['NEWS_RECIPIENT']
+    msg['Subject'] = (
+        f'Industry Insight | {target_date}'
+    )
+
+    msg['From'] = os.environ['GMAIL_USER']
+
+    msg['To'] = os.environ['NEWS_RECIPIENT']
 
     msg.set_content(
         f'{target_date} 제약·바이오 산업 동향 브리핑입니다.\n\n'
-        '전일 작성된 주요 뉴스를 수집하여 제공합니다.\n\n'
+        '전일 주요 산업 뉴스를 수집하여 제공합니다.\n\n'
         '첨부 HTML 또는 Excel 파일을 확인해 주세요.\n\n'
         '웹페이지 바로가기:\n'
-        'https://leehajae26-beep.github.io/news-crawler/\n\n'
-        '무료 규칙 기반 요약은 원문 검토가 필요합니다.'
+        'https://leehajae26-beep.github.io/news-crawler/'
     )
 
     msg.add_attachment(
-        (OUT/'index.html').read_bytes(),
+        (OUT / 'index.html').read_bytes(),
         maintype='text',
         subtype='html',
         filename=f'Industry_Insight_{target_date}.html'
     )
 
     msg.add_attachment(
-        (ROOT/'newsletter.xlsx').read_bytes(),
+        (ROOT / 'newsletter.xlsx').read_bytes(),
         maintype='application',
         subtype='vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         filename=f'Industry_Insight_{target_date}.xlsx'
@@ -582,17 +684,25 @@ if '--send' in sys.argv:
 
         smtp.send_message(msg)
 
-    state['sent']=list(dict.fromkeys(
-        state['sent']+state.get('pending',[])
+    state['sent'] = list(dict.fromkeys(
+        state.get('sent', [])
+        + state.get('pending', [])
     ))[-20000:]
 
-    state['sent_day']=str(today)
+    state['sent_day'] = str(today)
 
     STATE.write_text(
-        json.dumps(state,ensure_ascii=False)
+        json.dumps(
+            state,
+            ensure_ascii=False
+        ),
+        encoding='utf-8'
     )
 
-    print('Email sent successfully')
+    print(
+        'Email sent successfully',
+        flush=True
+    )
 
     sys.exit(0)
 
@@ -601,13 +711,16 @@ if '--send' in sys.argv:
 # 전일 뉴스 수집
 # ==========================================
 
-print(f'Collection date: {target_date}',flush=True)
+print(
+    f'Collection date: {target_date}',
+    flush=True
+)
 
 with ThreadPoolExecutor(max_workers=6) as pool:
 
-    results=list(pool.map(
+    results = list(pool.map(
 
-        lambda item:crawl(
+        lambda item: crawl(
             *item,
             target_date,
             target_date,
@@ -623,60 +736,89 @@ with ThreadPoolExecutor(max_workers=6) as pool:
 # 중복 제거 및 날짜 확인
 # ==========================================
 
-rows=dedup([
+rows = dedup([
     r
-    for rs,ls in results
+    for rs, ls in results
     for r in rs
 ])
 
-logs=[
+logs = [
     l
-    for rs,ls in results
+    for rs, ls in results
     for l in ls
 ]
 
-print('\n'.join(logs),flush=True)
+print(
+    '\n'.join(logs),
+    flush=True
+)
+
 
 def is_target_date(value):
 
     try:
 
-        stamp=pd.to_datetime(value,errors='coerce')
+        stamp = pd.to_datetime(
+            value,
+            errors='coerce'
+        )
 
         if pd.isna(stamp):
             return False
 
         if stamp.tzinfo is not None:
-            stamp=stamp.tz_convert('Asia/Seoul')
 
-        return stamp.date()==target_date
+            stamp = stamp.tz_convert(
+                'Asia/Seoul'
+            )
 
-    except (ValueError,TypeError):
+        return stamp.date() == target_date
+
+    except (ValueError, TypeError):
 
         return False
 
 
-rows=sorted(
+rows = sorted(
 
     [
         r for r in rows
         if is_target_date(r[2])
     ],
 
-    key=lambda r:str(r[2]),
+    key=lambda r: str(r[2]),
 
     reverse=True
 
 )
 
-print(f'Total collected: {len(rows)}',flush=True)
+
+# ==========================================
+# 요약 실패 문구 제거
+# ==========================================
+
+for r in rows:
+
+    if (
+        not r[4]
+        or '요약 검토 필요' in str(r[4])
+        or '원문 확인 필요' in str(r[4])
+    ):
+
+        r[4] = ''
+
+
+print(
+    f'Total collected: {len(rows)}',
+    flush=True
+)
 
 
 # ==========================================
 # HTML 및 Excel 생성
 # ==========================================
 
-(OUT/'index.html').write_text(
+(OUT / 'index.html').write_text(
 
     render_html(rows),
 
@@ -684,10 +826,13 @@ print(f'Total collected: {len(rows)}',flush=True)
 
 )
 
-(ROOT/'newsletter.xlsx').write_bytes(
+(ROOT / 'newsletter.xlsx').write_bytes(
 
     excel(
-        pd.DataFrame(rows,columns=COLS),
+        pd.DataFrame(
+            rows,
+            columns=COLS
+        ),
         logs
     )
 
@@ -710,8 +855,16 @@ state.update(
 
 STATE.write_text(
 
-    json.dumps(state,ensure_ascii=False)
+    json.dumps(
+        state,
+        ensure_ascii=False
+    ),
+
+    encoding='utf-8'
 
 )
 
-print('Newsletter prepared successfully',flush=True)
+print(
+    'Newsletter prepared successfully',
+    flush=True
+)
