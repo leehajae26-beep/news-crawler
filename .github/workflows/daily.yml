@@ -1,8 +1,10 @@
+
 name: Daily News Crawler
 
 "on":
   schedule:
-    - cron: "30 22 * * *"
+    - cron: "13 22 * * *"
+    - cron: "3 23 * * *"
   workflow_dispatch:
 
 permissions:
@@ -17,7 +19,7 @@ concurrency:
 jobs:
   briefing:
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 150
     environment: github-pages
 
     steps:
@@ -33,7 +35,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Collect news
-        run: python daily.py
+        run: python -u daily.py
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
@@ -49,13 +51,25 @@ jobs:
       - name: Wait until 08:30 KST
         if: github.event_name == 'schedule'
         run: |
-          python - <<'PY'
+          python -u - <<'PY'
           from datetime import datetime
           from zoneinfo import ZoneInfo
           import time
+
           now = datetime.now(ZoneInfo("Asia/Seoul"))
-          target = now.replace(hour=8, minute=30, second=0, microsecond=0)
-          time.sleep(max(0, (target-now).total_seconds()))
+          target = now.replace(
+              hour=8,
+              minute=30,
+              second=0,
+              microsecond=0
+          )
+
+          seconds = max(0, (target-now).total_seconds())
+
+          print("Current time:", now)
+          print("Waiting seconds:", seconds)
+
+          time.sleep(seconds)
           PY
 
       - name: Send email
@@ -63,7 +77,21 @@ jobs:
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           NEWS_RECIPIENT: ${{ secrets.NEWS_RECIPIENT }}
-        run: python daily.py --send
+        run: |
+          set +e
+          python -u daily.py --send > send.log 2>&1
+          result=$?
+          set -e
+
+          cat send.log
+
+          if [ "$result" -ne 0 ]; then
+            if grep -q "Already sent today" send.log; then
+              echo "Email already delivered. Skipping."
+            else
+              exit "$result"
+            fi
+          fi
 
       - name: Save delivery state
         run: |
