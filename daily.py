@@ -13,39 +13,58 @@ ROOT=Path(__file__).parent
 OUT=ROOT/'public'
 OUT.mkdir(exist_ok=True)
 STATE=ROOT/'state.json'
+
 now=datetime.now(ZoneInfo('Asia/Seoul'))
 today=now.date()
+target_date=today-timedelta(days=1)
+
 
 def render_html(rows):
+
     def e(value):
-        return escape(str(value or ""), quote=True)
+        return escape(str(value or ""),quote=True)
 
     cards=[]
+
     for r in rows:
+
         source,title,date,url,summary=r[:5]
+
         safe_url=str(url)
+
         if urlsplit(safe_url).scheme not in ("http","https"):
             safe_url="#"
 
         cards.append(f"""
         <article class="news-card" data-source="{e(source)}">
+
             <div class="meta">
                 <span class="source">{e(source)}</span>
                 <span>{e(date)}</span>
             </div>
+
             <h2>{e(title)}</h2>
+
             <div class="summary">
-                <div class="summary-label">INDUSTRY SUMMARY</div>
+                <div class="summary-label">
+                    INDUSTRY SUMMARY
+                </div>
                 <p>{e(summary)}</p>
             </div>
+
             <div class="card-footer">
-                <a href="{e(safe_url)}" target="_blank"
-                   rel="noopener noreferrer">원문 보기 ↗</a>
+                <a href="{e(safe_url)}"
+                   target="_blank"
+                   rel="noopener noreferrer">
+                    원문 보기 ↗
+                </a>
             </div>
+
         </article>
         """)
 
     buttons='<button class="filter active" data-source="">전체</button>'
+
     for name in SITES:
         buttons+=f'<button class="filter" data-source="{e(name)}">{e(name)}</button>'
 
@@ -53,11 +72,17 @@ def render_html(rows):
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+
 <title>Industry Insight</title>
+
 <style>
-* { box-sizing:border-box; }
+
+* {
+    box-sizing:border-box;
+}
 
 body {
     margin:0;
@@ -101,7 +126,13 @@ body {
 .date {
     margin-top:24px;
     color:#b6d3c5;
-    font-size:13px;
+    font-size:14px;
+}
+
+.updated {
+    color:#b6d3c5;
+    font-size:12px;
+    margin-top:5px;
 }
 
 .stats {
@@ -265,46 +296,109 @@ body {
     margin:10px 0 20px;
 }
 
-@media(max-width:600px) {
-    .container {margin:16px auto;padding:0 14px;}
-    .hero {padding:26px;}
-    .hero h1 {font-size:28px;}
-    .stats {gap:8px;}
-    .stat {padding:12px;}
-    .stat-value {font-size:21px;}
-    .stat-label {font-size:11px;}
-    .news-card {padding:18px;}
-    .news-card h2 {font-size:17px;}
-    .summary {padding:14px;}
+.empty {
+    padding:40px;
+    text-align:center;
+    background:white;
+    border-radius:12px;
+    color:#718078;
 }
+
+@media(max-width:600px) {
+
+    .container {
+        margin:16px auto;
+        padding:0 14px;
+    }
+
+    .hero {
+        padding:26px;
+    }
+
+    .hero h1 {
+        font-size:28px;
+    }
+
+    .stats {
+        gap:8px;
+    }
+
+    .stat {
+        padding:12px;
+    }
+
+    .stat-value {
+        font-size:21px;
+    }
+
+    .stat-label {
+        font-size:11px;
+    }
+
+    .news-card {
+        padding:18px;
+    }
+
+    .news-card h2 {
+        font-size:17px;
+    }
+
+    .summary {
+        padding:14px;
+    }
+}
+
 </style>
 </head>
+
 <body>
+
 <main class="container">
 
 <header class="hero">
-    <div class="eyebrow">PHARMA · BIO · HEALTHCARE</div>
+
+    <div class="eyebrow">
+        PHARMA · BIO · HEALTHCARE
+    </div>
+
     <h1>INDUSTRY INSIGHT</h1>
-    <div class="subtitle">제약·바이오 산업 동향 브리핑</div>
-    <div class="date">__DATE__</div>
+
+    <div class="subtitle">
+        제약·바이오 산업 동향 브리핑
+    </div>
+
+    <div class="date">
+        기사 기준일 : __DATE__
+    </div>
+
+    <div class="updated">
+        업데이트 : __UPDATED__
+    </div>
+
 </header>
 
 <section class="stats">
+
     <div class="stat">
         <div class="stat-label">수집 기사</div>
         <div class="stat-value">__COUNT__건</div>
     </div>
+
     <div class="stat">
         <div class="stat-label">수집 대상</div>
         <div class="stat-value">__SOURCES__개사</div>
     </div>
+
     <div class="stat">
         <div class="stat-label">발송 목표</div>
         <div class="stat-value">08:30</div>
     </div>
+
 </section>
 
-<input type="search" class="search" id="search"
+<input type="search"
+       class="search"
+       id="search"
        placeholder="기사 제목 및 키워드 검색">
 
 <div class="filters">
@@ -316,31 +410,43 @@ body {
 </div>
 
 <div class="notice">
-    무료 규칙 기반 요약 · 원문 확인 필요 · 수집 누락 가능
+    전일 작성 기사 기준 · 무료 규칙 기반 요약 · 원문 확인 필요 · 수집 누락 가능
 </div>
 
 <section id="articles">
     __CARDS__
 </section>
 
+<div class="empty" id="empty" hidden>
+    표시할 기사가 없습니다.
+</div>
+
 <footer class="footer">
+
     INDUSTRY INSIGHT<br>
+
     Daily Pharmaceutical &amp; Bio Industry Briefing
+
 </footer>
 
 </main>
 
 <script>
+
 let selectedSource = "";
+
 const search = document.getElementById("search");
 const filters = document.querySelectorAll(".filter");
 const cards = document.querySelectorAll(".news-card");
 
 function applyFilters() {
+
     const keyword = search.value.toLowerCase().trim();
+
     let count = 0;
 
     cards.forEach(card => {
+
         const sourceMatch =
             selectedSource === "" ||
             card.dataset.source === selectedSource;
@@ -349,31 +455,55 @@ function applyFilters() {
             card.textContent.toLowerCase().includes(keyword);
 
         const visible = sourceMatch && textMatch;
+
         card.style.display = visible ? "" : "none";
+
         if (visible) count++;
+
     });
 
     document.getElementById("resultCount").textContent =
         "검색 결과 " + count + "건";
+
+    document.getElementById("empty").hidden = count !== 0;
+
 }
 
 filters.forEach(button => {
+
     button.addEventListener("click", () => {
+
         filters.forEach(b => b.classList.remove("active"));
+
         button.classList.add("active");
+
         selectedSource = button.dataset.source;
+
         applyFilters();
+
     });
+
 });
 
-search.addEventListener("input", applyFilters);
+search.addEventListener("input",applyFilters);
+
+applyFilters();
+
 </script>
+
 </body>
 </html>
 """
 
     return (
-        html.replace("__DATE__",now.strftime("%Y.%m.%d %a"))
+        html.replace(
+            "__DATE__",
+            target_date.strftime("%Y.%m.%d")
+        )
+        .replace(
+            "__UPDATED__",
+            datetime.now(ZoneInfo('Asia/Seoul')).strftime("%Y.%m.%d %H:%M KST")
+        )
         .replace("__COUNT__",str(len(rows)))
         .replace("__SOURCES__",str(len(SITES)))
         .replace("__FILTERS__",buttons)
@@ -381,24 +511,46 @@ search.addEventListener("input", applyFilters);
     )
 
 
+# ==========================================
+# 발송 이력 불러오기
+# ==========================================
+
 state=json.loads(STATE.read_text()) if STATE.exists() else {'sent':[]}
 
+
+# ==========================================
+# 이메일 발송
+# ==========================================
+
 if '--send' in sys.argv:
+
     if state.get('sent_day')==str(today):
+
         print('Already sent today - skipped')
+
         sys.exit(0)
 
-    if not (OUT/'index.html').exists() or state.get('prepared_day')!=str(today):
+    if (
+        not (OUT/'index.html').exists()
+        or not (ROOT/'newsletter.xlsx').exists()
+        or state.get('prepared_day')!=str(today)
+        or state.get('target_date')!=str(target_date)
+    ):
+
         sys.exit('No fresh briefing prepared')
 
     msg=EmailMessage()
-    msg['Subject']=f'Industry Insight | {today}'
+
+    msg['Subject']=f'Industry Insight | {target_date}'
     msg['From']=os.environ['GMAIL_USER']
     msg['To']=os.environ['NEWS_RECIPIENT']
 
     msg.set_content(
-        '오늘의 뉴스 브리핑입니다. '
-        '첨부 HTML 또는 Excel을 확인하세요. '
+        f'{target_date} 제약·바이오 산업 동향 브리핑입니다.\n\n'
+        '전일 작성된 주요 뉴스를 수집하여 제공합니다.\n\n'
+        '첨부 HTML 또는 Excel 파일을 확인해 주세요.\n\n'
+        '웹페이지 바로가기:\n'
+        'https://leehajae26-beep.github.io/news-crawler/\n\n'
         '무료 규칙 기반 요약은 원문 검토가 필요합니다.'
     )
 
@@ -406,25 +558,28 @@ if '--send' in sys.argv:
         (OUT/'index.html').read_bytes(),
         maintype='text',
         subtype='html',
-        filename='newsletter.html'
+        filename=f'Industry_Insight_{target_date}.html'
     )
 
     msg.add_attachment(
         (ROOT/'newsletter.xlsx').read_bytes(),
         maintype='application',
         subtype='vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        filename='newsletter.xlsx'
+        filename=f'Industry_Insight_{target_date}.xlsx'
     )
 
     with smtplib.SMTP_SSL(
-        'smtp.gmail.com',465,
+        'smtp.gmail.com',
+        465,
         context=ssl.create_default_context(),
         timeout=40
     ) as smtp:
+
         smtp.login(
             os.environ['GMAIL_USER'],
             os.environ['GMAIL_APP_PASSWORD']
         )
+
         smtp.send_message(msg)
 
     state['sent']=list(dict.fromkeys(
@@ -432,43 +587,131 @@ if '--send' in sys.argv:
     ))[-20000:]
 
     state['sent_day']=str(today)
-    STATE.write_text(json.dumps(state,ensure_ascii=False))
-    sys.exit()
+
+    STATE.write_text(
+        json.dumps(state,ensure_ascii=False)
+    )
+
+    print('Email sent successfully')
+
+    sys.exit(0)
+
+
+# ==========================================
+# 전일 뉴스 수집
+# ==========================================
+
+print(f'Collection date: {target_date}',flush=True)
 
 with ThreadPoolExecutor(max_workers=6) as pool:
+
     results=list(pool.map(
+
         lambda item:crawl(
             *item,
-            today-timedelta(days=2),
-            today,
+            target_date,
+            target_date,
             5
         ),
+
         SITES.items()
+
     ))
 
-rows=dedup([r for rs,ls in results for r in rs])
-logs=[l for rs,ls in results for l in ls]
 
-print('\n'.join(logs))
+# ==========================================
+# 중복 제거 및 날짜 확인
+# ==========================================
+
+rows=dedup([
+    r
+    for rs,ls in results
+    for r in rs
+])
+
+logs=[
+    l
+    for rs,ls in results
+    for l in ls
+]
+
+print('\n'.join(logs),flush=True)
+
+def is_target_date(value):
+
+    try:
+
+        stamp=pd.to_datetime(value,errors='coerce')
+
+        if pd.isna(stamp):
+            return False
+
+        if stamp.tzinfo is not None:
+            stamp=stamp.tz_convert('Asia/Seoul')
+
+        return stamp.date()==target_date
+
+    except (ValueError,TypeError):
+
+        return False
+
 
 rows=sorted(
-    [r for r in rows if r[3] not in state['sent']],
-    key=lambda r:r[2],
+
+    [
+        r for r in rows
+        if is_target_date(r[2])
+    ],
+
+    key=lambda r:str(r[2]),
+
     reverse=True
+
 )
 
+print(f'Total collected: {len(rows)}',flush=True)
+
+
+# ==========================================
+# HTML 및 Excel 생성
+# ==========================================
+
 (OUT/'index.html').write_text(
+
     render_html(rows),
+
     encoding='utf-8'
+
 )
 
 (ROOT/'newsletter.xlsx').write_bytes(
-    excel(pd.DataFrame(rows,columns=COLS),logs)
+
+    excel(
+        pd.DataFrame(rows,columns=COLS),
+        logs
+    )
+
 )
+
+
+# ==========================================
+# 발송 준비 상태 저장
+# ==========================================
 
 state.update(
+
     prepared_day=str(today),
+
+    target_date=str(target_date),
+
     pending=[r[3] for r in rows]
+
 )
 
-STATE.write_text(json.dumps(state,ensure_ascii=False))
+STATE.write_text(
+
+    json.dumps(state,ensure_ascii=False)
+
+)
+
+print('Newsletter prepared successfully',flush=True)
