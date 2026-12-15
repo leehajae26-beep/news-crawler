@@ -385,7 +385,8 @@ state=json.loads(STATE.read_text()) if STATE.exists() else {'sent':[]}
 
 if '--send' in sys.argv:
     if state.get('sent_day')==str(today):
-        sys.exit('Already sent today')
+        print('Already sent today - skipped')
+        sys.exit(0)
 
     if not (OUT/'index.html').exists() or state.get('prepared_day')!=str(today):
         sys.exit('No fresh briefing prepared')
